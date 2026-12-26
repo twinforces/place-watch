@@ -1,0 +1,40 @@
+[
+  {
+    "id": "ll-33-9874--117-8871",
+    "colocator": "LL:33.9874:-117.8871",
+    "lat": 33.9874,
+    "lon": -117.8871,
+    "street": "19083 Colima Rd",
+    "city": "Rowland Heights",
+    "state": "CA",
+    "zip": "91748",
+    "brand": "",
+    "systems": ["dot", "ppp"],
+    "n_addresses": 678,
+    "n_ein": 0,
+    "n_types": 3,
+    "tower": true,
+    "notes": "Champion Traffic School pin: 2 physical USDOTs and about 675 mail USDOTs at one cell.",
+    "fun_url": "https://www.grumpytechbro.com/fun/dot_colocator_by_state/states/CA/ca-colocator-ll-33-9874-117-8871.html",
+    "source": "dot_champion"
+  },
+  {
+    "id": "ll-33-5970--117-8760",
+    "colocator": "LL:33.5970:-117.8760",
+    "lat": 33.597,
+    "lon": -117.876,
+    "street": "2121 E Coast Hwy Ste 110",
+    "city": "Corona Del Mar",
+    "state": "CA",
+    "zip": "92625",
+    "brand": "",
+    "systems": ["medicare"],
+    "n_addresses": 2,
+    "n_ein": 0,
+    "n_types": 1,
+    "tower": false,
+    "notes": "Lee/Tran 2024 Part B skin-sub Q-code suite (NPI 1992821797 / 1205098696). Coordinates approximate.",
+    "fun_url": "",
+    "source": "cms_puf_qcode"
+  }
+]

@@ -7,17 +7,166 @@ const labels = {
   ppp: "PPP",
 };
 
-const map = L.map("map").setView([39.5, -98], 4);
+const US_VIEW = { center: [39.5, -98], zoom: 4 };
+const map = L.map("map").setView(US_VIEW.center, US_VIEW.zoom);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 18,
   attribution: "&copy; OpenStreetMap",
 }).addTo(map);
+let savedView = null;
+
+function resetMap() {
+  savedView = null;
+  map.setView(US_VIEW.center, US_VIEW.zoom);
+}
+
+function rememberView() {
+  if (!savedView) savedView = { center: map.getCenter(), zoom: map.getZoom() };
+}
+
+const ResetControl = L.Control.extend({
+  options: { position: "topleft" },
+  onAdd() {
+    const b = L.DomUtil.create("button", "leaflet-bar map-reset");
+    b.type = "button";
+    b.title = "Back to US map";
+    b.setAttribute("aria-label", "Back to US map");
+    b.textContent = "US";
+    L.DomEvent.disableClickPropagation(b);
+    b.onclick = () => {
+      closeSheet();
+      resetMap();
+    };
+    return b;
+  },
+});
+map.addControl(new ResetControl());
 
 const cluster = L.markerClusterGroup({ maxClusterRadius: 48 });
+const voteLayer = L.layerGroup();
 map.addLayer(cluster);
 
-const state = { pins: [], byId: new Map(), reasons: {}, active: new Set(SYS) };
+const VOTED_KEY = "place-watch-voted";
+const HANDLE_KEY = "place-watch-handle";
+const ANON = "Anonymous";
+const WINDOWS = [
+  { id: "all", label: "Overall" },
+  { id: "month", label: "This month" },
+  { id: "week", label: "This week" },
+];
+const WINDOW_IDS = new Set(WINDOWS.map((w) => w.id));
+const PODIUM = ["🥇", "🥈", "🥉"];
+const state = {
+  pins: [],
+  byId: new Map(),
+  reasons: {},
+  active: new Set(SYS),
+  view: "places",
+  voteWindow: "all",
+  millsTop: [],
+  boards: {},
+};
 const markers = new Map();
+
+function votedMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(VOTED_KEY) || "{}");
+    if (Array.isArray(raw)) {
+      return Object.fromEntries(raw.map((id) => [id, { sketchy: true }]));
+    }
+    return raw && typeof raw === "object" ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function markVoted(id, kind) {
+  const m = votedMap();
+  m[id] = { ...(m[id] || {}), [kind]: true };
+  localStorage.setItem(VOTED_KEY, JSON.stringify(m));
+}
+
+function voterName() {
+  try {
+    const s = (localStorage.getItem(HANDLE_KEY) || "").trim();
+    return s || ANON;
+  } catch {
+    return ANON;
+  }
+}
+
+function saveVoterName(raw) {
+  const s = String(raw || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 32);
+  const name = s || ANON;
+  try {
+    localStorage.setItem(HANDLE_KEY, name);
+  } catch {
+    /* ignore */
+  }
+  return name;
+}
+
+function voterLabel(name) {
+  const n = String(name || ANON);
+  const m = n.match(/^@?([A-Za-z0-9_]{1,15})$/);
+  if (m && m[1].toLowerCase() !== "anonymous") {
+    const handle = m[1];
+    const shown = n.startsWith("@") ? n : "@" + handle;
+    return `<a href="https://x.com/${esc(handle)}" target="_blank" rel="noopener">${esc(shown)}</a>`;
+  }
+  return esc(n);
+}
+
+function voteLog(votes) {
+  const rows = (votes || [])
+    .map(
+      (v) =>
+        `<li>${voterLabel(v.name)} voted <strong>${esc(v.kind)}</strong> <span class="meta">${esc((v.created_at || "").slice(0, 10))}</span></li>`
+    )
+    .join("");
+  return `<h3>Votes</h3><ul class="flags">${rows || "<li class='meta'>None yet.</li>"}</ul>`;
+}
+
+function parseHash() {
+  const raw = (location.hash || "").replace(/^#/, "").replace(/^\/+/, "");
+  const parts = raw.split("/").filter(Boolean);
+  if (parts[0] === "votes") {
+    if (WINDOW_IDS.has(parts[1])) {
+      return { view: "votes", window: parts[1], id: parts[2] || "" };
+    }
+    return { view: "votes", window: "all", id: parts[1] || "" };
+  }
+  if (parts[0] === "places") {
+    return { view: "places", window: state.voteWindow, id: parts[1] || "" };
+  }
+  if (parts[0] && parts[0].startsWith("ll-")) {
+    return { view: state.view, window: state.voteWindow, id: parts[0] };
+  }
+  return { view: "places", window: "all", id: "" };
+}
+
+function setHash(view, id) {
+  let next;
+  if (view === "votes") {
+    const w = state.voteWindow && state.voteWindow !== "all" ? state.voteWindow : "";
+    next = "#" + ["votes", w, id].filter(Boolean).join("/");
+  } else {
+    next = id ? `#places/${id}` : "#places";
+  }
+  if (location.hash !== next) history.replaceState(null, "", next);
+}
+
+function closeSheet() {
+  document.getElementById("sheet").hidden = true;
+  setHash(state.view, "");
+  if (savedView) {
+    map.setView(savedView.center, savedView.zoom);
+    savedView = null;
+  }
+}
 
 function sysChips(systems) {
   return (systems || [])
@@ -25,8 +174,158 @@ function sysChips(systems) {
     .join(" ");
 }
 
+function money(n) {
+  const x = Number(n);
+  if (!Number.isFinite(x)) return "";
+  return "$" + Math.round(x).toLocaleString("en-US");
+}
+
+function mapsHref(p) {
+  const lat = Number(p.lat);
+  const lon = Number(p.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+    const q = encodeURIComponent(placeLine(p));
+    return `https://www.google.com/maps/search/?api=1&query=${q}`;
+  }
+  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lon}`;
+}
+
+function mapsIcon() {
+  return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+    <path fill="currentColor" d="M12 2c3.9 0 7 3 7 6.9 0 5.2-7 13.1-7 13.1S5 14.1 5 8.9C5 5 8.1 2 12 2zm0 4.6A2.4 2.4 0 1 0 12 11a2.4 2.4 0 0 0 0-4.4z"/>
+  </svg>`;
+}
+
+function jumpChips(p, entities) {
+  const counts = {
+    mailbox: 1,
+    charity: entities?.charity?.total || 0,
+    dot: entities?.dot?.total || 0,
+    medicare: entities?.medicare?.total || 0,
+    ppp: entities?.ppp?.total || 0,
+    grant: entities?.grant?.total || 0,
+  };
+  const keys = ["mailbox", "charity", "dot", "medicare", "ppp", "grant"];
+  const jumps = keys
+    .filter((s) => counts[s] > 0 || (p.systems || []).includes(s))
+    .map((s) => {
+      const n = counts[s] || 0;
+      const label = s === "grant" ? "Grants" : labels[s] || s;
+      return `<a class="sys jump" href="#sec-${s}">${label} ${n}</a>`;
+    });
+  jumps.unshift(`<a class="sys jump" href="#sheet-top">Top</a>`);
+  return jumps.join("");
+}
+
 function placeLine(p) {
   return [p.street, p.city, p.state, p.zip].filter(Boolean).join(", ");
+}
+
+function esc(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+const GROUP_LABELS = {
+  charity: "Charity / BMF",
+  dot: "DOT",
+  medicare: "Medicare / NPPES",
+  ppp: "PPP loans",
+  grant: "Grants",
+};
+
+const DEST = {
+  charity: { icon: "🕸️", label: "DataRepublican browse" },
+  grant: { icon: "🕸️", label: "DataRepublican browse" },
+  dot: { icon: "🚚", label: "Search Carriers" },
+  medicare: { icon: "🩺", label: "NPI registry" },
+  ppp: { icon: "🏦", label: "ProPublica PPP bailouts" },
+};
+
+function entityHref(group, it) {
+  if (group === "ppp" && it.loan) {
+    return (
+      "https://projects.propublica.org/coronavirus/bailouts/search?q=" +
+      encodeURIComponent(it.loan) +
+      "&v=1"
+    );
+  }
+  if (group === "dot" && it.dot) {
+    const digits = String(it.dot).replace(/\D/g, "");
+    if (digits) return "https://searchcarriers.com/company/" + encodeURIComponent(digits);
+  }
+  return it.href || "";
+}
+
+const ROLE_LABEL = {
+  mailing: "mailing address",
+  practice: "practice address",
+  physical: "physical address",
+  business: "business address",
+  contact: "contact address",
+  custodian: "custodian address",
+  officer: "officer address",
+  contractor: "contractor address",
+};
+
+function itemRoles(it) {
+  if (Array.isArray(it.roles) && it.roles.length) return it.roles;
+  if (it.role === "both") return ["mailing", "practice"];
+  if (it.role) return [it.role];
+  return [];
+}
+
+function extraBits(it) {
+  const bits = [];
+  if (it.dot) bits.push(`USDOT ${esc(it.dot)}`);
+  if (it.npi) bits.push(`NPI ${esc(it.npi)}`);
+  for (const r of itemRoles(it)) {
+    const label = ROLE_LABEL[r] || `${r} address`;
+    const cls = r === "mailing" ? "addr-type mailing" : "addr-type";
+    bits.push(`<span class="${cls}">${esc(label)}</span>`);
+  }
+  if (it.loan) bits.push(`loan ${esc(it.loan)}`);
+  if (it.amount != null && it.amount !== "") bits.push(money(it.amount));
+  if (it.status) bits.push(esc(it.status));
+  return bits.length ? ` <span class="meta">${bits.join(" · ")}</span>` : "";
+}
+
+function entityBlock(entities) {
+  const parts = [];
+  for (const [key, title] of Object.entries(GROUP_LABELS)) {
+    const g = entities?.[key];
+    const items = g?.items || [];
+    const total = g?.total || 0;
+    if (!total && !items.length) continue;
+    const more =
+      total > items.length
+        ? `<li class="meta">${total - items.length} more</li>`
+        : "";
+    const lis = items
+      .map((it) => {
+        const href = entityHref(key, it);
+        const dest = href ? DEST[key] : null;
+        const name = href
+          ? `<a href="${esc(href)}" target="_blank" rel="noopener" title="${esc(dest ? dest.label : "")}">${
+              dest ? `<span class="dest" aria-hidden="true">${dest.icon}</span>` : ""
+            }${esc(it.name)}</a>`
+          : esc(it.name);
+        const ein = it.ein ? ` <span class="meta">${esc(it.ein)}</span>` : "";
+        const line = it.line ? `<br><span class="meta">${esc(it.line)}</span>` : "";
+        return `<li>${name}${ein}${extraBits(it)}${line}</li>`;
+      })
+      .join("");
+    parts.push(
+      `<h3 id="sec-${key}">${title} <span class="meta">${total}</span></h3><ul class="ents">${lis}${more}</ul>`
+    );
+  }
+  return (
+    parts.join("") ||
+    `<p class="meta">No named Charity, DOT, Medicare, PPP, or grant rows at this pin yet.</p>`
+  );
 }
 
 async function openPin(id) {
@@ -37,39 +336,116 @@ async function openPin(id) {
   const sheet = document.getElementById("sheet");
   const body = document.getElementById("sheet-body");
   const fun = p.fun_url
-    ? `<p><a href="${p.fun_url}" target="_blank" rel="noopener">Open Fun room</a></p>`
+    ? `<p><a href="${esc(p.fun_url)}" target="_blank" rel="noopener">Open the full report for this address</a></p>`
     : "";
-  const note = p.notes ? `<p>${p.notes}</p>` : "";
+  const note = p.notes ? `<p>${esc(p.notes)}</p>` : "";
   const flags = (data.flags || [])
     .map(
       (f) =>
-        `<li><strong>${state.reasons[f.reason] || f.reason}</strong> ${f.note || ""} <span class="meta">${f.created_at?.slice(0, 10) || ""}</span></li>`
+        `<li><strong>${esc(state.reasons[f.reason] || f.reason)}</strong> ${esc(f.note || "")} <span class="meta">${esc((f.created_at || "").slice(0, 10))}</span></li>`
     )
     .join("");
+  const viewLabel = state.view === "votes" ? "Leaderboard" : "Places";
+  const mine = votedMap()[id] || {};
+  const sketchy = p.sketchy_count || 0;
+  const ok = p.ok_count || 0;
   body.innerHTML = `
-    <h2>${p.brand ? p.brand + " — " : ""}${placeLine(p)}</h2>
-    <p class="meta">${p.colocator} · ${p.n_addresses} addresses · ${p.n_ein} EINs${p.tower ? " · tower" : ""}</p>
-    <p>${sysChips(p.systems)}</p>
-    ${note}
-    ${fun}
-    <h3>Flag this place</h3>
-    <form id="flag-form">
-      <label>Reason
-        <select name="reason">
+    <div class="sheet-sticky">
+      <nav class="crumb">
+        <a href="#${state.view}" id="crumb-back">← ${esc(viewLabel)}</a>
+        <span> / ${esc(p.city ? p.city + ", " + p.state : placeLine(p))}</span>
+      </nav>
+      <div class="sheet-title" id="sec-mailbox">
+        <h2>${p.brand ? esc(p.brand) + " — " : ""}${esc(placeLine(p))}
+          <a class="maps" href="${esc(mapsHref(p))}" target="_blank" rel="noopener" title="Google Street View" aria-label="Open Google Street View">${mapsIcon()}</a>
+        </h2>
+      </div>
+      <p class="meta">${esc(p.colocator)} · ${p.n_addresses} addresses · ${p.n_ein} EINs${p.tower ? " · tower" : ""} · ${sketchy} sketchy · ${ok} ok</p>
+      <p class="jumps">${jumpChips(p, data.entities)}</p>
+      <div class="vote-block">
+        <label class="voter">Voting as
+          <input id="voter-name" type="text" maxlength="32" value="${esc(voterName())}" placeholder="Anonymous" autocomplete="nickname" />
+        </label>
+        <div class="vote-row">
+          <button type="button" class="vote-btn" id="vote-sketchy" ${mine.sketchy ? "disabled" : ""}>
+            ${mine.sketchy ? "You voted sketchy" : "Vote this place sketchy"}
+          </button>
+          <button type="button" class="vote-btn ok" id="vote-ok" ${mine.ok ? "disabled" : ""}>
+            ${mine.ok ? "You voted ok" : "Vote this place ok"}
+          </button>
+        </div>
+      </div>
+      <form id="flag-form" class="flag-float">
+        <div class="flag-head">Flag this place</div>
+        <select name="reason" aria-label="Flag reason">
           ${Object.entries(state.reasons)
-            .map(([k, v]) => `<option value="${k}">${v}</option>`)
+            .map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`)
             .join("")}
         </select>
-      </label>
-      <label>Note
-        <textarea name="note" rows="3" maxlength="500" placeholder="What did you see?"></textarea>
-      </label>
-      <button type="submit">Add flag</button>
-    </form>
-    <h3>Flags</h3>
-    <ul class="flags">${flags || "<li class='meta'>None yet.</li>"}</ul>
+        <textarea name="note" rows="2" maxlength="500" placeholder="What did you see?"></textarea>
+        <button type="submit">Add flag</button>
+      </form>
+    </div>
+    <div class="sheet-scroll" id="sheet-top">
+      ${note}
+      ${fun}
+      ${entityBlock(data.entities)}
+      ${voteLog(data.votes)}
+      <h3>Flags</h3>
+      <ul class="flags">${flags || "<li class='meta'>None yet.</li>"}</ul>
+    </div>
   `;
   sheet.hidden = false;
+  document.getElementById("crumb-back").onclick = (ev) => {
+    ev.preventDefault();
+    closeSheet();
+  };
+  const nameInput = document.getElementById("voter-name");
+  nameInput.addEventListener("change", () => {
+    nameInput.value = saveVoterName(nameInput.value);
+  });
+  async function castVote(kind) {
+    const name = saveVoterName(nameInput.value);
+    nameInput.value = name;
+    const r = await fetch(`/api/pins/${encodeURIComponent(id)}/vote`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind, name }),
+    });
+    if (!r.ok) return;
+    const row = await r.json();
+    markVoted(id, kind);
+    const pin = state.byId.get(id);
+    if (pin) {
+      pin.sketchy_count = row.sketchy;
+      pin.ok_count = row.ok;
+      pin.vote_count = row.vote_count;
+      pin.net = row.net;
+    }
+    state.boards = await fetch("/api/boards").then((x) => x.json());
+    renderList();
+    if (state.view === "votes") renderMarkers();
+    openPin(id);
+  }
+  document.getElementById("vote-sketchy").onclick = () => castVote("sketchy");
+  document.getElementById("vote-ok").onclick = () => castVote("ok");
+  body.querySelectorAll("a.jump").forEach((a) => {
+    a.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      const target = body.querySelector(a.getAttribute("href"));
+      const scroller = body.querySelector(".sheet-scroll");
+      if (target && scroller) {
+        const href = a.getAttribute("href");
+        const top =
+          href === "#sheet-top"
+            ? 0
+            : target.getBoundingClientRect().top -
+              scroller.getBoundingClientRect().top +
+              scroller.scrollTop;
+        scroller.scrollTo({ top, behavior: "auto" });
+      }
+    });
+  });
   document.getElementById("flag-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const fd = new FormData(ev.target);
@@ -81,55 +457,168 @@ async function openPin(id) {
     if (r.ok) openPin(id);
   });
   const m = markers.get(id);
-  if (m) {
-    cluster.zoomToShowLayer(m, () => m.openPopup());
+  if (m) rememberView();
+  if (m && state.view === "places") {
+    try {
+      cluster.zoomToShowLayer(m, () => m.openPopup());
+    } catch {
+      map.panTo(m.getLatLng());
+      m.openPopup();
+    }
+  } else if (m) {
     map.panTo(m.getLatLng());
+    m.openPopup();
   }
-  history.replaceState(null, "", `#${id}`);
+  setHash(state.view, id);
 }
 
 function visible(p) {
   const q = document.getElementById("q").value.trim().toLowerCase();
-  if (![...state.active].some((s) => (p.systems || []).includes(s))) return false;
+  if (state.view === "places") {
+    if (![...state.active].some((s) => (p.systems || []).includes(s))) return false;
+  }
   if (!q) return true;
   const hay = `${p.street} ${p.city} ${p.state} ${p.zip} ${p.brand}`.toLowerCase();
   return hay.includes(q);
 }
 
+function bindPopup(m, p) {
+  const sketchy = p.sketchy_count || 0;
+  const ok = p.ok_count || 0;
+  m.bindPopup(
+    `<strong>${placeLine(p)}</strong><br>${sysChips(p.systems)}<br>${sketchy} sketchy · ${ok} ok<br><button data-id="${p.id}">Open</button>`
+  );
+  m.on("popupopen", (e) => {
+    const btn = e.popup.getElement()?.querySelector("button[data-id]");
+    if (btn) btn.onclick = () => openPin(p.id);
+  });
+}
+
 function renderMarkers() {
   cluster.clearLayers();
+  voteLayer.clearLayers();
   markers.clear();
+  const votesView = state.view === "votes";
+  if (votesView) {
+    if (map.hasLayer(cluster)) map.removeLayer(cluster);
+    if (!map.hasLayer(voteLayer)) map.addLayer(voteLayer);
+  } else {
+    if (map.hasLayer(voteLayer)) map.removeLayer(voteLayer);
+    if (!map.hasLayer(cluster)) map.addLayer(cluster);
+  }
+  const windowCounts = votesView ? state.boards[state.voteWindow]?.counts || {} : null;
   for (const p of state.pins) {
     if (!visible(p) || p.lat == null) continue;
-    const m = L.marker([p.lat, p.lon]);
-    m.bindPopup(
-      `<strong>${placeLine(p)}</strong><br>${sysChips(p.systems)}<br><button data-id="${p.id}">Open</button>`
-    );
-    m.on("popupopen", (e) => {
-      const btn = e.popup.getElement()?.querySelector("button[data-id]");
-      if (btn) btn.onclick = () => openPin(p.id);
-    });
-    cluster.addLayer(m);
+    const win = windowCounts ? windowCounts[p.id] : null;
+    const sketchy = votesView ? win?.sketchy || 0 : p.sketchy_count || 0;
+    const ok = votesView ? win?.ok || 0 : p.ok_count || 0;
+    if (votesView && sketchy < 1 && ok < 1) continue;
+    let m;
+    if (votesView) {
+      const total = sketchy + ok;
+      const net = sketchy - ok;
+      const r = Math.min(28, 8 + Math.sqrt(total) * 5);
+      const color = net > 0 ? "#8b1e1e" : net < 0 ? "#2f6b3a" : "#6b5a2e";
+      m = L.circleMarker([p.lat, p.lon], {
+        radius: r,
+        color,
+        weight: 1,
+        fillColor: color,
+        fillOpacity: Math.min(0.85, 0.35 + total / 10),
+      });
+      voteLayer.addLayer(m);
+    } else {
+      m = L.marker([p.lat, p.lon]);
+      cluster.addLayer(m);
+    }
+    bindPopup(m, p);
     markers.set(p.id, m);
   }
 }
 
-function renderTop(top) {
+function renderWindows() {
+  const el = document.getElementById("board-windows");
+  const onVotes = state.view === "votes";
+  el.hidden = !onVotes;
+  if (!onVotes) return;
+  el.innerHTML = WINDOWS.map(
+    (w) =>
+      `<button type="button" class="${state.voteWindow === w.id ? "on" : ""}" data-w="${w.id}">${esc(w.label)}</button>`
+  ).join("");
+  el.querySelectorAll("button").forEach((b) => {
+    b.onclick = () => {
+      state.voteWindow = b.dataset.w;
+      const open = document.getElementById("sheet").hidden
+        ? ""
+        : parseHash().id;
+      applyView("votes", open);
+    };
+  });
+}
+
+function renderList() {
+  const title = document.getElementById("list-title");
+  const hint = document.getElementById("list-hint");
   const ol = document.getElementById("top");
-  ol.innerHTML = top
-    .map(
-      (p, i) => `<li>
+  const filters = document.getElementById("filters");
+  renderWindows();
+  if (state.view === "votes") {
+    const board = state.boards[state.voteWindow] || { top: [] };
+    const period =
+      WINDOWS.find((w) => w.id === state.voteWindow)?.label || "Overall";
+    title.textContent = `Top 10 ${period.toLowerCase()}`;
+    hint.textContent =
+      "Ranked by net sketchy (sketchy minus ok). Map follows this period. Red is net sketchy, green is net ok.";
+    filters.hidden = true;
+    const rows = board.top || [];
+    ol.innerHTML = rows.length
+      ? rows
+          .map((p, i) => {
+            const rank = i < 3 ? PODIUM[i] : `${i + 1}.`;
+            const net = p.net > 0 ? `+${p.net}` : String(p.net);
+            return `<li class="${i < 3 ? "podium" : ""}">
+        <button type="button" data-id="${p.id}">
+          <strong><span class="board-rank">${rank}</span> ${esc(p.city)}, ${esc(p.state)}</strong><br>
+          ${esc(p.street)}<br>
+          <span class="meta">net ${net} · ${p.sketchy_count || 0} sketchy · ${p.ok_count || 0} ok</span>
+        </button>
+      </li>`;
+          })
+          .join("")
+      : `<li class="meta">No votes ${state.voteWindow === "all" ? "yet" : "in this period"}. Open a place and vote it sketchy or ok.</li>`;
+  } else {
+    title.textContent = "Top 10 mills";
+    hint.textContent = "One per metro. Towers (500+ rows) stay on the map.";
+    filters.hidden = false;
+    ol.innerHTML = state.millsTop
+      .map(
+        (p, i) => `<li>
         <button type="button" data-id="${p.id}">
           <strong>${i + 1}. ${p.city}, ${p.state}</strong><br>
           ${p.street}<br>
           <span class="meta">${(p.systems || []).length} systems · ${p.n_addresses} addresses${p.flag_count ? " · " + p.flag_count + " flags" : ""}</span>
         </button>
       </li>`
-    )
-    .join("");
+      )
+      .join("");
+  }
   ol.querySelectorAll("button").forEach((b) => {
     b.onclick = () => openPin(b.dataset.id);
   });
+}
+
+function renderViewNav() {
+  document.getElementById("view-places").classList.toggle("on", state.view === "places");
+  document.getElementById("view-votes").classList.toggle("on", state.view === "votes");
+}
+
+function applyView(view, id) {
+  state.view = view === "votes" ? "votes" : "places";
+  renderViewNav();
+  renderList();
+  renderMarkers();
+  if (id) openPin(id);
+  else closeSheet();
 }
 
 function renderFilters() {
@@ -149,21 +638,57 @@ function renderFilters() {
   });
 }
 
-document.getElementById("close").onclick = () => {
-  document.getElementById("sheet").hidden = true;
-};
+document.getElementById("close").onclick = () => closeSheet();
 document.getElementById("q").addEventListener("input", () => renderMarkers());
+document.getElementById("home-link").onclick = (ev) => {
+  ev.preventDefault();
+  applyView("places");
+  resetMap();
+};
+document.getElementById("view-places").onclick = (ev) => {
+  ev.preventDefault();
+  applyView("places");
+};
+document.getElementById("view-votes").onclick = (ev) => {
+  ev.preventDefault();
+  applyView("votes");
+};
+window.addEventListener("hashchange", () => {
+  const { view, id, window } = parseHash();
+  const windowChanged = Boolean(window) && window !== state.voteWindow;
+  if (window) state.voteWindow = window;
+  if (
+    view !== state.view ||
+    windowChanged ||
+    Boolean(id) !== !document.getElementById("sheet").hidden
+  ) {
+    applyView(view, id);
+  } else if (id) openPin(id);
+  else closeSheet();
+});
 
 const boot = await Promise.all([
   fetch("/api/meta").then((r) => r.json()),
   fetch("/api/pins").then((r) => r.json()),
   fetch("/api/top").then((r) => r.json()),
+  fetch("/api/boards").then((r) => r.json()),
 ]);
 state.reasons = boot[0].reasons;
+if (Array.isArray(boot[0].windows) && boot[0].windows.length) {
+  WINDOWS.splice(0, WINDOWS.length, ...boot[0].windows);
+  WINDOW_IDS.clear();
+  for (const w of WINDOWS) WINDOW_IDS.add(w.id);
+}
 state.pins = boot[1].pins || [];
 state.byId = new Map(state.pins.map((p) => [p.id, p]));
+state.millsTop = boot[2].top || [];
+state.boards = boot[3] || {};
 renderFilters();
-renderTop(boot[2].top || []);
+const start = parseHash();
+state.view = start.view;
+state.voteWindow = start.window || "all";
+renderViewNav();
+renderList();
 renderMarkers();
-const hash = location.hash.replace(/^#/, "");
-if (hash) openPin(hash);
+if (start.id) openPin(start.id);
+else setHash(state.view, "");

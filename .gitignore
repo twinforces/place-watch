@@ -1,4 +1,6 @@
 node_modules/
+.next/
+.pglite/
 data/flags.json
 data/votes.json
 .DS_Store

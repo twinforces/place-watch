@@ -49,8 +49,8 @@ map.addLayer(cluster);
 const VOTED_KEY = "place-watch-voted";
 const HANDLE_KEY = "place-watch-handle";
 const HIDE_OK_KEY = "place-watch-hide-ordinary";
-const TOUR_KEY = "place-watch-walkthrough";
-const SHEET_HINT_KEY = "place-watch-sheet-hint";
+const TOUR_KEY = "place-watch-walkthrough-v2";
+const SHEET_HINT_KEY = "place-watch-sheet-hint-v2";
 const ANON = "Anonymous";
 const TOUR_STEPS = [
   {
@@ -58,12 +58,16 @@ const TOUR_STEPS = [
     body: "These pins are addresses that show up in more than one public program. Overlap is a watch list, not a fraud finding.",
   },
   {
-    title: "How to read the map",
-    body: "Top 10 is one mill per metro. Towers stay on the map. Open a pin to see the names behind it.",
+    title: "How to find places",
+    body: "Open one of the Top 10, or click your state to find places near you. After you zoom in, look for pins with many kinds of addresses. Those are the most interesting.",
+  },
+  {
+    title: "How to read a pin",
+    body: "The Google Maps button opens that street address. Showing sketchy hides ordinary mailbox rows. Tap it if you want to see everything at the pin.",
   },
   {
     title: "What you can do",
-    body: "Vote sketchy or ok, flag what you saw, and use Showing sketchy to hide ordinary mailbox rows.",
+    body: "Vote a place sketchy or ok, and flag what you saw. Use ? in the header if you want these notes again.",
   },
 ];
 let tourStep = 0;
@@ -401,14 +405,17 @@ async function openPin(id) {
       </nav>
       <div class="sheet-title" id="sec-mailbox">
         <h2>${p.brand ? esc(p.brand) + " — " : ""}${esc(placeLine(p))}
-          <a class="maps" href="${esc(mapsHref(p))}" target="_blank" rel="noopener" title="Google Maps" aria-label="Open this address in Google Maps">${mapsIcon()}</a>
+          <a class="maps" href="${esc(mapsHref(p))}" target="_blank" rel="noopener" title="Open this address in Google Maps" aria-label="Open this address in Google Maps">${mapsIcon()}<span>Google Maps</span></a>
         </h2>
       </div>
       <p class="meta">${esc(p.colocator)} · ${p.n_addresses} addresses · ${p.n_ein} EINs${p.tower ? " · tower" : ""} · ${sketchy} sketchy · ${ok} ok</p>
-      <p class="sheet-hint" id="sheet-hint" hidden>
-        This list starts with the sketchy remainder. Showing sketchy hides ordinary mailbox rows; tap it to see everything.
+      <div class="sheet-hint" id="sheet-hint" hidden>
+        <div>
+          <strong>How to read this pin</strong>
+          <p>Places with many kinds of addresses are the most interesting. Google Maps opens this street address. Showing sketchy hides ordinary mailbox rows; tap it to see everything.</p>
+        </div>
         <button type="button" id="sheet-hint-dismiss">Got it</button>
-      </p>
+      </div>
       <p class="jumps">${jumpChips(p, data.entities)}
         <button type="button" class="sys jump${state.hideOrdinary ? " on" : ""}" id="hide-ordinary">${state.hideOrdinary ? "Showing sketchy" : "Show sketchy only"}</button>
       </p>

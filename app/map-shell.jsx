@@ -80,7 +80,7 @@ export default function MapShell() {
       <div id="tour" hidden>
         <div className="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title">
           <p className="tour-kicker" data-tour-kicker>
-            1 of 3
+            1 of 4
           </p>
           <h2 id="tour-title" data-tour-title>
             What this is

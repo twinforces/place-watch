@@ -48,6 +48,7 @@ map.addLayer(cluster);
 
 const VOTED_KEY = "place-watch-voted";
 const HANDLE_KEY = "place-watch-handle";
+const HIDE_OK_KEY = "place-watch-hide-ordinary";
 const ANON = "Anonymous";
 const WINDOWS = [
   { id: "all", label: "Overall" },
@@ -63,6 +64,7 @@ const state = {
   active: new Set(SYS),
   view: "places",
   voteWindow: "all",
+  hideOrdinary: localStorage.getItem(HIDE_OK_KEY) !== "0",
   millsTop: [],
   boards: {},
 };
@@ -181,19 +183,30 @@ function money(n) {
 }
 
 function mapsHref(p) {
+  // Street View at the census point snaps to the nearest panorama, which can
+  // be the next door number (2451 Cumberland opened as 2401). Search the address.
+  const q = [p.brand, placeLine(p)].filter(Boolean).join(", ");
+  if (q) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
   const lat = Number(p.lat);
   const lon = Number(p.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-    const q = encodeURIComponent(placeLine(p));
-    return `https://www.google.com/maps/search/?api=1&query=${q}`;
+  if (Number.isFinite(lat) && Number.isFinite(lon)) {
+    return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lon}`;
   }
-  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lon}`;
+  return "https://www.google.com/maps";
 }
 
 function mapsIcon() {
   return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
     <path fill="currentColor" d="M12 2c3.9 0 7 3 7 6.9 0 5.2-7 13.1-7 13.1S5 14.1 5 8.9C5 5 8.1 2 12 2zm0 4.6A2.4 2.4 0 1 0 12 11a2.4 2.4 0 0 0 0-4.4z"/>
   </svg>`;
+}
+
+function isOrdinary(group, it) {
+  const roles = itemRoles(it);
+  if (roles.length && roles.every((r) => r === "mailing")) return true;
+  if (group === "medicare" && it.who === "aide") return true;
+  if (group === "ppp" && (it.jobs === 0 || it.sole)) return true;
+  return false;
 }
 
 function jumpChips(p, entities) {
@@ -210,8 +223,14 @@ function jumpChips(p, entities) {
     .filter((s) => counts[s] > 0 || (p.systems || []).includes(s))
     .map((s) => {
       const n = counts[s] || 0;
+      const items = entities?.[s]?.items || [];
+      const sketchy = items.filter((it) => !isOrdinary(s, it)).length;
       const label = s === "grant" ? "Grants" : labels[s] || s;
-      return `<a class="sys jump" href="#sec-${s}">${label} ${n}</a>`;
+      const num =
+        state.hideOrdinary && s !== "mailbox" && items.length
+          ? `${sketchy}/${n}`
+          : String(n);
+      return `<a class="sys jump" href="#sec-${s}">${label} ${num}</a>`;
     });
   jumps.unshift(`<a class="sys jump" href="#sheet-top">Top</a>`);
   return jumps.join("");
@@ -287,8 +306,11 @@ function extraBits(it) {
     const cls = r === "mailing" ? "addr-type mailing" : "addr-type";
     bits.push(`<span class="${cls}">${esc(label)}</span>`);
   }
+  if (it.who === "aide") bits.push(`<span class="plausible">in-home aide</span>`);
   if (it.loan) bits.push(`loan ${esc(it.loan)}`);
   if (it.amount != null && it.amount !== "") bits.push(money(it.amount));
+  if (it.jobs === 0 || it.sole) bits.push(`<span class="plausible">sole prop · 0 jobs</span>`);
+  else if (it.jobs != null && it.jobs !== "") bits.push(`${esc(String(it.jobs))} jobs`);
   if (it.status) bits.push(esc(it.status));
   return bits.length ? ` <span class="meta">${bits.join(" · ")}</span>` : "";
 }
@@ -300,11 +322,16 @@ function entityBlock(entities) {
     const items = g?.items || [];
     const total = g?.total || 0;
     if (!total && !items.length) continue;
+    const shown = state.hideOrdinary ? items.filter((it) => !isOrdinary(key, it)) : items;
+    const hidden = items.length - shown.length;
     const more =
       total > items.length
         ? `<li class="meta">${total - items.length} more</li>`
         : "";
-    const lis = items
+    const hiddenNote = hidden
+      ? `<li class="meta">${hidden} ordinary hidden</li>`
+      : "";
+    const lis = shown
       .map((it) => {
         const href = entityHref(key, it);
         const dest = href ? DEST[key] : null;
@@ -319,7 +346,7 @@ function entityBlock(entities) {
       })
       .join("");
     parts.push(
-      `<h3 id="sec-${key}">${title} <span class="meta">${total}</span></h3><ul class="ents">${lis}${more}</ul>`
+      `<h3 id="sec-${key}">${title} <span class="meta">${state.hideOrdinary ? shown.length + "/" + total : total}</span></h3><ul class="ents">${lis}${hiddenNote}${more}</ul>`
     );
   }
   return (
@@ -357,11 +384,13 @@ async function openPin(id) {
       </nav>
       <div class="sheet-title" id="sec-mailbox">
         <h2>${p.brand ? esc(p.brand) + " — " : ""}${esc(placeLine(p))}
-          <a class="maps" href="${esc(mapsHref(p))}" target="_blank" rel="noopener" title="Google Street View" aria-label="Open Google Street View">${mapsIcon()}</a>
+          <a class="maps" href="${esc(mapsHref(p))}" target="_blank" rel="noopener" title="Google Maps" aria-label="Open this address in Google Maps">${mapsIcon()}</a>
         </h2>
       </div>
       <p class="meta">${esc(p.colocator)} · ${p.n_addresses} addresses · ${p.n_ein} EINs${p.tower ? " · tower" : ""} · ${sketchy} sketchy · ${ok} ok</p>
-      <p class="jumps">${jumpChips(p, data.entities)}</p>
+      <p class="jumps">${jumpChips(p, data.entities)}
+        <button type="button" class="sys jump${state.hideOrdinary ? " on" : ""}" id="hide-ordinary">${state.hideOrdinary ? "Showing sketchy" : "Show sketchy only"}</button>
+      </p>
       <div class="vote-block">
         <label class="voter">Voting as
           <input id="voter-name" type="text" maxlength="32" value="${esc(voterName())}" placeholder="Anonymous" autocomplete="nickname" />
@@ -399,6 +428,15 @@ async function openPin(id) {
   document.getElementById("crumb-back").onclick = (ev) => {
     ev.preventDefault();
     closeSheet();
+  };
+  document.getElementById("hide-ordinary").onclick = () => {
+    state.hideOrdinary = !state.hideOrdinary;
+    try {
+      localStorage.setItem(HIDE_OK_KEY, state.hideOrdinary ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+    openPin(id);
   };
   const nameInput = document.getElementById("voter-name");
   nameInput.addEventListener("change", () => {

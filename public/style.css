@@ -117,7 +117,6 @@ main { display: grid; grid-template-columns: 22rem 1fr; height: calc(100% - 7.2r
 #top button:hover { text-decoration: underline; }
 .meta { color: var(--muted); font-size: 0.8rem; }
 #filters { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
-#filters[hidden] { display: none !important; }
 .chip, .sys {
   display: inline-block;
   padding: 0.12rem 0.45rem;
@@ -126,7 +125,8 @@ main { display: grid; grid-template-columns: 22rem 1fr; height: calc(100% - 7.2r
   font-size: 0.75rem;
   letter-spacing: 0.02em;
 }
-.chip.on { background: var(--ink); color: var(--paper); }
+.chip.on, button.sys.on { background: var(--ink); color: var(--paper); }
+button.sys { font: inherit; border: 0; cursor: pointer; color: inherit; }
 #map { height: 100%; }
 #sheet {
   position: fixed;
@@ -219,6 +219,7 @@ a.sys.jump:hover { background: var(--ink); color: var(--paper); }
 .ents a .dest { margin-right: 0.28em; }
 .ents .addr-type { color: var(--ink); font-weight: 700; }
 .ents .addr-type.mailing { color: var(--muted); font-weight: 400; }
+.ents .plausible { color: #2f6b3a; font-weight: 600; }
 #sheet h3 { margin: 1rem 0 0.35rem; font-size: 1rem; }
 a { color: var(--accent); }
 @media (max-width: 800px) {

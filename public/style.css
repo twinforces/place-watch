@@ -249,6 +249,17 @@ a.sys.jump:hover { background: var(--ink); color: var(--paper); }
   padding: 0.2rem 0.5rem;
   cursor: pointer;
 }
+.visit-page { min-height: 100%; }
+.visit-doc {
+  max-width: 42rem;
+  padding: 1.25rem 1.25rem 3rem;
+}
+.visit-doc h2 { margin: 0 0 0.7rem; font-size: 1.45rem; }
+.visit-doc h3 { margin: 0 0 0.45rem; font-size: 1.05rem; }
+.visit-doc .visit-rule { margin: 0 0 0.9rem; }
+.visit-doc ol { margin: 0 0 1rem; padding-left: 1.25rem; }
+.visit-doc li { margin: 0 0 0.7rem; }
+.visit-doc p { margin: 0 0 0.8rem; }
 #tour {
   position: fixed;
   inset: 0;

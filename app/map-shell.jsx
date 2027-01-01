@@ -44,6 +44,7 @@ export default function MapShell() {
             <a href="#votes" id="view-votes">
               Votes
             </a>
+            <a href="/visit">Visit</a>
             <button type="button" id="help" className="help" aria-label="How Place Watch works">
               ?
             </button>

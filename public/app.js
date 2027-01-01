@@ -253,6 +253,7 @@ function jumpChips(p, entities) {
           : String(n);
       return `<a class="sys jump" href="#sec-${s}">${label} ${num}</a>`;
     });
+  jumps.unshift(`<a class="sys jump" href="/visit">Visit</a>`);
   jumps.unshift(`<a class="sys jump" href="#sheet-top">Top</a>`);
   return jumps.join("");
 }
@@ -506,11 +507,12 @@ async function openPin(id) {
   document.getElementById("vote-ok").onclick = () => castVote("ok");
   body.querySelectorAll("a.jump").forEach((a) => {
     a.addEventListener("click", (ev) => {
+      const href = a.getAttribute("href");
+      if (href === "/visit") return;
       ev.preventDefault();
-      const target = body.querySelector(a.getAttribute("href"));
+      const target = body.querySelector(href);
       const scroller = body.querySelector(".sheet-scroll");
       if (target && scroller) {
-        const href = a.getAttribute("href");
         const top =
           href === "#sheet-top"
             ? 0

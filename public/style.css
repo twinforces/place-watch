@@ -249,6 +249,34 @@ a.sys.jump:hover { background: var(--ink); color: var(--paper); }
   padding: 0.2rem 0.5rem;
   cursor: pointer;
 }
+#visit-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 1800;
+  overflow: auto;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 1rem 1.25rem 2.5rem;
+}
+#visit-panel[hidden] { display: none !important; }
+#visit-close {
+  float: right;
+  margin: 0 0 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 0.3rem 0.6rem;
+  cursor: pointer;
+  font: inherit;
+}
+#visit-panel h2 { margin: 0 0 0.7rem; font-size: 1.45rem; max-width: 40rem; }
+#visit-panel h3 { margin: 0 0 0.45rem; font-size: 1.05rem; }
+#visit-panel .visit-rule,
+#visit-panel p,
+#visit-panel li { max-width: 40rem; }
+#visit-panel .visit-rule { margin: 0 0 0.9rem; }
+#visit-panel ol { margin: 0 0 1rem; padding-left: 1.25rem; max-width: 42rem; }
+#visit-panel li { margin: 0 0 0.7rem; }
+#visit-panel p { margin: 0 0 0.8rem; }
 #tour {
   position: fixed;
   inset: 0;

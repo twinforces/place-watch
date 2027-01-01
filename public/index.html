@@ -36,6 +36,7 @@
         <nav class="views" aria-label="Map view">
           <a href="#places" id="view-places">Places</a>
           <a href="#votes" id="view-votes">Votes</a>
+          <button type="button" id="help" class="help" aria-label="How Place Watch works">?</button>
         </nav>
       </div>
       <label class="search">
@@ -57,6 +58,20 @@
         <div id="sheet-body"></div>
       </section>
     </main>
+    <div id="tour" hidden>
+      <div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+        <p class="tour-kicker" data-tour-kicker>1 of 4</p>
+        <h2 id="tour-title" data-tour-title>What this is</h2>
+        <p data-tour-body></p>
+        <div class="tour-actions">
+          <button type="button" class="tour-skip" data-tour-skip>Skip</button>
+          <div class="tour-nav">
+            <button type="button" data-tour-back hidden>Back</button>
+            <button type="button" class="tour-next" data-tour-next>Next</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
     <script type="module" src="/app.js"></script>

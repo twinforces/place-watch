@@ -49,7 +49,28 @@ map.addLayer(cluster);
 const VOTED_KEY = "place-watch-voted";
 const HANDLE_KEY = "place-watch-handle";
 const HIDE_OK_KEY = "place-watch-hide-ordinary";
+const TOUR_KEY = "place-watch-walkthrough-v2";
+const SHEET_HINT_KEY = "place-watch-sheet-hint-v2";
 const ANON = "Anonymous";
+const TOUR_STEPS = [
+  {
+    title: "What this is",
+    body: "These pins are addresses that show up in more than one public program. Overlap is a watch list, not a fraud finding.",
+  },
+  {
+    title: "How to find places",
+    body: "Open one of the Top 10, or click your state to find places near you. After you zoom in, look for pins with many kinds of addresses. Those are the most interesting.",
+  },
+  {
+    title: "How to read a pin",
+    body: "The Google Maps button opens that street address. Showing sketchy hides ordinary mailbox rows. Tap it if you want to see everything at the pin.",
+  },
+  {
+    title: "What you can do",
+    body: "Vote a place sketchy or ok, and flag what you saw. Use ? in the header if you want these notes again.",
+  },
+];
+let tourStep = 0;
 const WINDOWS = [
   { id: "all", label: "Overall" },
   { id: "month", label: "This month" },
@@ -384,10 +405,17 @@ async function openPin(id) {
       </nav>
       <div class="sheet-title" id="sec-mailbox">
         <h2>${p.brand ? esc(p.brand) + " — " : ""}${esc(placeLine(p))}
-          <a class="maps" href="${esc(mapsHref(p))}" target="_blank" rel="noopener" title="Google Maps" aria-label="Open this address in Google Maps">${mapsIcon()}</a>
+          <a class="maps" href="${esc(mapsHref(p))}" target="_blank" rel="noopener" title="Open this address in Google Maps" aria-label="Open this address in Google Maps">${mapsIcon()}<span>Google Maps</span></a>
         </h2>
       </div>
       <p class="meta">${esc(p.colocator)} · ${p.n_addresses} addresses · ${p.n_ein} EINs${p.tower ? " · tower" : ""} · ${sketchy} sketchy · ${ok} ok</p>
+      <div class="sheet-hint" id="sheet-hint" hidden>
+        <div>
+          <strong>How to read this pin</strong>
+          <p>Places with many kinds of addresses are the most interesting. Google Maps opens this street address. Showing sketchy hides ordinary mailbox rows; tap it to see everything.</p>
+        </div>
+        <button type="button" id="sheet-hint-dismiss">Got it</button>
+      </div>
       <p class="jumps">${jumpChips(p, data.entities)}
         <button type="button" class="sys jump${state.hideOrdinary ? " on" : ""}" id="hide-ordinary">${state.hideOrdinary ? "Showing sketchy" : "Show sketchy only"}</button>
       </p>
@@ -438,6 +466,15 @@ async function openPin(id) {
     }
     openPin(id);
   };
+  const hintDismiss = document.getElementById("sheet-hint-dismiss");
+  if (hintDismiss) {
+    hintDismiss.onclick = () => {
+      markSheetHintSeen();
+      const hint = document.getElementById("sheet-hint");
+      if (hint) hint.hidden = true;
+    };
+  }
+  maybeShowSheetHint();
   const nameInput = document.getElementById("voter-name");
   nameInput.addEventListener("change", () => {
     nameInput.value = saveVoterName(nameInput.value);
@@ -676,6 +713,94 @@ function renderFilters() {
   });
 }
 
+function storageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function storageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* ignore */
+  }
+}
+
+function tourSeen() {
+  return storageGet(TOUR_KEY) === "1";
+}
+
+function markTourSeen() {
+  storageSet(TOUR_KEY, "1");
+}
+
+function sheetHintSeen() {
+  return storageGet(SHEET_HINT_KEY) === "1";
+}
+
+function markSheetHintSeen() {
+  storageSet(SHEET_HINT_KEY, "1");
+}
+
+function renderTour() {
+  const tour = document.getElementById("tour");
+  const step = TOUR_STEPS[tourStep];
+  tour.hidden = false;
+  tour.querySelector("[data-tour-kicker]").textContent = `${tourStep + 1} of ${TOUR_STEPS.length}`;
+  tour.querySelector("[data-tour-title]").textContent = step.title;
+  tour.querySelector("[data-tour-body]").textContent = step.body;
+  tour.querySelector("[data-tour-back]").hidden = tourStep === 0;
+  tour.querySelector("[data-tour-next]").textContent =
+    tourStep === TOUR_STEPS.length - 1 ? "Got it" : "Next";
+}
+
+function openTour() {
+  tourStep = 0;
+  renderTour();
+}
+
+function closeTour() {
+  document.getElementById("tour").hidden = true;
+  markTourSeen();
+  maybeShowSheetHint();
+}
+
+function maybeShowSheetHint() {
+  const hint = document.getElementById("sheet-hint");
+  if (!hint) return;
+  const tourOpen = !document.getElementById("tour").hidden;
+  hint.hidden = tourOpen || sheetHintSeen() || document.getElementById("sheet").hidden;
+}
+
+function bindTour() {
+  const tour = document.getElementById("tour");
+  document.getElementById("help").onclick = () => openTour();
+  tour.querySelector("[data-tour-skip]").onclick = () => closeTour();
+  tour.querySelector("[data-tour-back]").onclick = () => {
+    if (tourStep === 0) return;
+    tourStep -= 1;
+    renderTour();
+  };
+  tour.querySelector("[data-tour-next]").onclick = () => {
+    if (tourStep >= TOUR_STEPS.length - 1) {
+      closeTour();
+      return;
+    }
+    tourStep += 1;
+    renderTour();
+  };
+  tour.addEventListener("click", (ev) => {
+    if (ev.target === tour) closeTour();
+  });
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !tour.hidden) closeTour();
+  });
+}
+
+bindTour();
 document.getElementById("close").onclick = () => closeSheet();
 document.getElementById("q").addEventListener("input", () => renderMarkers());
 document.getElementById("home-link").onclick = (ev) => {
@@ -730,3 +855,4 @@ renderList();
 renderMarkers();
 if (start.id) openPin(start.id);
 else setHash(state.view, "");
+if (!tourSeen()) openTour();

@@ -4,6 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Place Watch</title>
+    <meta property="og:title" content="Place Watch" />
+    <meta property="og:image" content="/og.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link
       rel="stylesheet"
       href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -21,13 +27,16 @@
   <body>
     <header class="bar">
       <div>
-        <h1>Place Watch</h1>
+        <h1><a href="#places" id="home-link">Place Watch</a></h1>
         <p class="lede">
           Places that show up in more than one public program. Ranking is
-          overlap across mailbox, charity, DOT, Medicare, and PPP — one pin per
-          metro. Flags are reason tags, not votes. This is a watch list, not a
-          fraud determination.
+          overlap across mailbox, charity, DOT, Medicare, and PPP. Votes mark
+          a pin sketchy or ok. This is a watch list, not a fraud determination.
         </p>
+        <nav class="views" aria-label="Map view">
+          <a href="#places" id="view-places">Places</a>
+          <a href="#votes" id="view-votes">Votes</a>
+        </nav>
       </div>
       <label class="search">
         Search
@@ -36,14 +45,15 @@
     </header>
     <main>
       <aside id="list">
-        <h2>Top 10 mills</h2>
-        <p class="hint">One per metro. Towers (500+ rows) stay on the map.</p>
+        <h2 id="list-title">Top 10 mills</h2>
+        <p class="hint" id="list-hint">One per metro. Towers (500+ rows) stay on the map.</p>
+        <nav id="board-windows" class="windows" hidden aria-label="Leaderboard period"></nav>
         <ol id="top"></ol>
         <div id="filters"></div>
       </aside>
       <div id="map"></div>
       <section id="sheet" hidden>
-        <button id="close" type="button">Close</button>
+        <button id="close" type="button">Back</button>
         <div id="sheet-body"></div>
       </section>
     </main>

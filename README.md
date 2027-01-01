@@ -18,6 +18,8 @@ python3 scripts/export_seed.py \
   --clusters ~/Development/datarepublican/990tools/dot_reporting/reports/mailbox_ship_colocators_census/clusters.tsv
 ```
 
+That also writes `data/entities.json` from `hits.tsv` (names at each pin, capped at 80 per Charity / DOT / Medicare / PPP / Grants). Then `POST /api/reload`.
+
 Then `POST /api/reload` (send `x-reload-token` if `RELOAD_TOKEN` is set).
 
 Hand pins (Champion, Lee/Tran suite) live in `data/extras.json`.

@@ -44,6 +44,9 @@ export default function MapShell() {
             <a href="#votes" id="view-votes">
               Votes
             </a>
+            <button type="button" id="help" className="help" aria-label="How Place Watch works">
+              ?
+            </button>
           </nav>
         </div>
         <label className="search">
@@ -74,6 +77,30 @@ export default function MapShell() {
           <div id="sheet-body"></div>
         </section>
       </main>
+      <div id="tour" hidden>
+        <div className="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+          <p className="tour-kicker" data-tour-kicker>
+            1 of 3
+          </p>
+          <h2 id="tour-title" data-tour-title>
+            What this is
+          </h2>
+          <p data-tour-body></p>
+          <div className="tour-actions">
+            <button type="button" className="tour-skip" data-tour-skip>
+              Skip
+            </button>
+            <div className="tour-nav">
+              <button type="button" data-tour-back hidden>
+                Back
+              </button>
+              <button type="button" className="tour-next" data-tour-next>
+                Next
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </>
   );
 }

@@ -33,6 +33,20 @@ h1 a { color: inherit; text-decoration: none; }
   font-size: 0.85rem;
 }
 .views a.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.help {
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.help:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .windows {
   display: flex;
   flex-wrap: wrap;
@@ -198,6 +212,71 @@ a.sys.jump {
 }
 a.sys.jump:hover { background: var(--ink); color: var(--paper); }
 .jumps { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.45rem 0 0.7rem; }
+.sheet-hint {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin: 0.45rem 0 0;
+  padding: 0.55rem 0.65rem;
+  background: var(--chip);
+  font-size: 0.82rem;
+}
+.sheet-hint[hidden] { display: none !important; }
+.sheet-hint button {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: #fff;
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.15rem 0.45rem;
+  cursor: pointer;
+}
+#tour {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 1.25rem;
+  background: rgba(27, 27, 24, 0.28);
+}
+#tour[hidden] { display: none !important; }
+.tour-card {
+  width: min(24rem, 100%);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 1rem 1.05rem 0.95rem;
+  box-shadow: 0 10px 30px rgba(27, 27, 24, 0.16);
+}
+.tour-kicker {
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.tour-card h2 { margin: 0 0 0.4rem; font-size: 1.15rem; }
+.tour-card p[data-tour-body] { margin: 0 0 0.9rem; }
+.tour-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+.tour-nav { display: flex; gap: 0.4rem; }
+.tour-actions button {
+  font: inherit;
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+}
+.tour-next {
+  background: var(--ink) !important;
+  color: var(--paper);
+  border-color: var(--ink) !important;
+}
+.tour-skip { border-color: transparent !important; background: transparent !important; color: var(--muted); }
 .flag-float { display: grid; gap: 0.35rem; margin: 0; }
 .flag-head { font-weight: 700; font-size: 0.95rem; }
 .flag-float select, .flag-float textarea, .flag-float button {

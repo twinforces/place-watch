@@ -181,13 +181,16 @@ function money(n) {
 }
 
 function mapsHref(p) {
+  // Street View at the census point snaps to the nearest panorama, which can
+  // be the next door number (2451 Cumberland opened as 2401). Search the address.
+  const q = [p.brand, placeLine(p)].filter(Boolean).join(", ");
+  if (q) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
   const lat = Number(p.lat);
   const lon = Number(p.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-    const q = encodeURIComponent(placeLine(p));
-    return `https://www.google.com/maps/search/?api=1&query=${q}`;
+  if (Number.isFinite(lat) && Number.isFinite(lon)) {
+    return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lon}`;
   }
-  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lon}`;
+  return "https://www.google.com/maps";
 }
 
 function mapsIcon() {
@@ -357,7 +360,7 @@ async function openPin(id) {
       </nav>
       <div class="sheet-title" id="sec-mailbox">
         <h2>${p.brand ? esc(p.brand) + " — " : ""}${esc(placeLine(p))}
-          <a class="maps" href="${esc(mapsHref(p))}" target="_blank" rel="noopener" title="Google Street View" aria-label="Open Google Street View">${mapsIcon()}</a>
+          <a class="maps" href="${esc(mapsHref(p))}" target="_blank" rel="noopener" title="Google Maps" aria-label="Open this address in Google Maps">${mapsIcon()}</a>
         </h2>
       </div>
       <p class="meta">${esc(p.colocator)} · ${p.n_addresses} addresses · ${p.n_ein} EINs${p.tower ? " · tower" : ""} · ${sketchy} sketchy · ${ok} ok</p>
